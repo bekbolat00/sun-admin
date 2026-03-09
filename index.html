@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SUN Admin Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        :root { --brand-orange: #FF6B00; --bg-dark: #0A0A0C; --card-bg: #141414; --text-gray: #6B7280; }
+        * { box-sizing: border-box; }
+        body { background-color: var(--bg-dark); color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; margin: 0; padding: 40px 20px; }
+        .container { max-width: 1100px; margin: 0 auto; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; }
+        .header h1 { font-size: 32px; font-weight: 900; font-style: italic; margin: 0; letter-spacing: 2px; }
+        .glow-text { color: var(--brand-orange); text-shadow: 0 0 20px rgba(255, 107, 0, 0.4); }
+        .subtitle { font-size: 10px; color: var(--text-gray); text-transform: uppercase; letter-spacing: 2px; font-weight: bold; margin-top: 4px; }
+        .live-badge { background: var(--card-bg); border: 1px solid rgba(255, 107, 0, 0.2); border-radius: 24px; padding: 10px 20px; display: flex; align-items: center; gap: 10px; transition: all 0.3s; }
+        .dot { width: 8px; height: 8px; background: var(--brand-orange); border-radius: 50%; box-shadow: 0 0 10px rgba(255, 107, 0, 0.8); animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+        .live-text { font-size: 10px; font-weight: bold; color: var(--brand-orange); text-transform: uppercase; letter-spacing: 1px; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; margin-bottom: 24px; }
+        .charts-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 24px; }
+        @media (max-width: 800px) { .charts-grid { grid-template-columns: 1fr; } }
+        .premium-card { background: var(--card-bg); border: 1px solid #1a1a1c; border-radius: 24px; padding: 24px; box-shadow: 0 10px 30px -10px rgba(0,0,0,0.5); position: relative; overflow: hidden; }
+        .card-title { font-size: 10px; font-weight: bold; color: var(--text-gray); text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; margin-top: 0; }
+        .card-value { font-size: 36px; font-weight: 900; margin: 0; position: relative; z-index: 10; transition: all 0.5s ease;}
+        .card-subtext { font-size: 10px; color: var(--text-gray); font-weight: bold; margin-top: 12px; text-transform: uppercase; letter-spacing: 1px; position: relative; z-index: 10; }
+        .text-orange { color: var(--brand-orange); }
+        .blur-circle { position: absolute; right: -40px; top: -40px; width: 120px; height: 120px; background: var(--brand-orange); opacity: 0.1; border-radius: 50%; filter: blur(30px); z-index: 0; transition: all 0.5s; }
+        .chart-container { margin-top: 10px; margin-left: -10px; }
+        #loader { display: inline-block; width: 20px; height: 20px; border: 3px solid rgba(255,255,255,.3); border-radius: 50%; border-top-color: var(--brand-orange); animation: spin 1s ease-in-out infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    
+    <div class="container">
+        <div class="header">
+            <div>
+                <h1>SUN <span class="glow-text">ADMIN</span></h1>
+                <div class="subtitle">Аналитика платформы</div>
+            </div>
+            <div class="live-badge" id="badge-bg">
+                <div class="dot" id="badge-dot"></div>
+                <span class="live-text" id="status-text">Синхронизация...</span>
+            </div>
+        </div>
+
+        <div class="stats-grid">
+            <div class="premium-card">
+                <div class="blur-circle" id="main-blur"></div>
+                <h3 class="card-title">Всего действий</h3>
+                <p class="card-value glow-text" id="stat-total"><div id="loader"></div></p>
+                <div class="card-subtext" id="error-box"><span class="text-orange">Live</span>&nbsp;данные из базы</div>
+            </div>
+            
+            <div class="premium-card">
+                <h3 class="card-title">Активные юзеры</h3>
+                <p class="card-value" id="stat-users">--</p>
+                <div class="card-subtext" id="stat-users-list">Загрузка...</div>
+            </div>
+            
+            <div class="premium-card">
+                <h3 class="card-title">Самый активный день</h3>
+                <p class="card-value" id="stat-best-day">--</p>
+                <div class="card-subtext"><span class="text-orange" id="stat-best-day-count">-- кликов</span></div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="premium-card">
+                <h3 class="card-title" style="color: #fff; margin-bottom: 0;">Динамика активности</h3>
+                <div id="mainChart" class="chart-container" style="height: 300px;"></div>
+            </div>
+            <div class="premium-card">
+                <h3 class="card-title" style="color: #fff; margin-bottom: 20px;">Топ учеников</h3>
+                <div id="donutChart"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Твоя ссылка уже здесь!
+        const LOGS_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vT4MBQNze85Cb2YOXQOIMdsQI-94xxAIp-KuQgYmiHaaXS5besYLMrNwwdFfeeqg1wZKQJ-0wfwnTFm/pub?gid=1877101365&single=true&output=csv"; 
+        
+        // Настройки графиков
+        const mainChart = new ApexCharts(document.querySelector("#mainChart"), { series: [{ name: 'Действия', data: [] }], chart: { type: 'area', height: 320, background: 'transparent', toolbar: { show: false }, fontFamily: 'inherit' }, colors: ['#FF6B00'], fill: { type: 'gradient', gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.0, stops: [0, 100] } }, dataLabels: { enabled: false }, stroke: { curve: 'smooth', width: 3 }, xaxis: { categories: [], axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { colors: '#6B7280', fontSize: '10px', fontWeight: 700 } }, offsetY: 5 }, yaxis: { labels: { style: { colors: '#6B7280', fontSize: '10px', fontWeight: 700 } } }, grid: { borderColor: '#1a1a1c', strokeDashArray: 4, yaxis: { lines: { show: true } }, xaxis: { lines: { show: false } } }, theme: { mode: 'dark' }, tooltip: { theme: 'dark' } });
+        mainChart.render();
+
+        const donutChart = new ApexCharts(document.querySelector("#donutChart"), { series: [], labels: [], chart: { type: 'donut', height: 320, background: 'transparent', fontFamily: 'inherit' }, colors: ['#FF6B00', '#FF9800', '#FFB000', '#4CAF50', '#03A9F4', '#9C27B0', '#333333'], stroke: { show: true, colors: ['#141414'], width: 4 }, plotOptions: { pie: { donut: { size: '75%', labels: { show: true, name: { show: true, color: '#6B7280', fontSize: '10px', fontWeight: 800 }, value: { show: true, color: '#fff', fontSize: '28px', fontWeight: 900, offsetY: 5 } } } } }, dataLabels: { enabled: false }, legend: { position: 'bottom', labels: { colors: '#9CA3AF' }, itemMargin: { horizontal: 10, vertical: 5 }, fontSize: '11px', fontWeight: 600 }, theme: { mode: 'dark' }, tooltip: { theme: 'dark' } });
+        donutChart.render();
+
+        // Умная загрузка данных
+        function loadData() {
+            Papa.parse(LOGS_CSV_URL + "&v=" + Date.now(), {
+                download: true,
+                header: false,
+                complete: function(results) {
+                    try {
+                        // Чистим мусор и пустые строки
+                        const rows = results.data.slice(1).filter(r => r && r[0] && r[0].length > 5); 
+                        
+                        if(rows.length === 0) {
+                            throw new Error("База данных пуста или недоступна");
+                        }
+
+                        document.getElementById('stat-total').innerText = rows.length;
+
+                        let userCounts = {};
+                        let dailyCounts = {};
+
+                        rows.forEach(row => {
+                            // Пуленепробиваемый парсинг даты (убираем время, меняем точки на дефисы)
+                            let dateRaw = String(row[0]).split(' ')[0].replace(/\./g, '-').replace(/\//g, '-');
+                            
+                            // Защита от смещения колонок: Ищем имя в 3-й или 2-й колонке
+                            let name = row[2] || row[1] || "User"; 
+                            if (name.length > 25) name = "User"; 
+
+                            if (dateRaw) {
+                                userCounts[name] = (userCounts[name] || 0) + 1;
+                                dailyCounts[dateRaw] = (dailyCounts[dateRaw] || 0) + 1;
+                            }
+                        });
+
+                        // Топ юзеров
+                        const sortedUsers = Object.entries(userCounts).sort((a, b) => b[1] - a[1]);
+                        document.getElementById('stat-users').innerText = sortedUsers.length;
+                        
+                        let userNamesList = sortedUsers.slice(0, 3).map(u => u[0]).join(', ');
+                        if(sortedUsers.length > 3) userNamesList += '...';
+                        document.getElementById('stat-users-list').innerText = userNamesList;
+
+                        // Сортировка дат
+                        const sortedDates = Object.keys(dailyCounts).sort((a, b) => {
+                            let pA = a.split('-'); let pB = b.split('-');
+                            let valA = pA.length === 3 && pA[0].length === 2 ? `${pA[2]}${pA[1]}${pA[0]}` : a;
+                            let valB = pB.length === 3 && pB[0].length === 2 ? `${pB[2]}${pB[1]}${pB[0]}` : b;
+                            return valA.localeCompare(valB);
+                        });
+
+                        const chartCategories = sortedDates.map(d => {
+                            let p = d.split('-');
+                            return p.length === 3 ? (p[0].length === 4 ? `${p[2]}.${p[1]}` : `${p[0]}.${p[1]}`) : d;
+                        }); 
+                        const chartData = sortedDates.map(d => dailyCounts[d]);
+
+                        mainChart.updateSeries([{ data: chartData }]);
+                        mainChart.updateOptions({ xaxis: { categories: chartCategories } });
+
+                        // Лучший день
+                        let bestDay = sortedDates[0] || "--", maxClicks = 0;
+                        for(let d in dailyCounts) { if(dailyCounts[d] > maxClicks) { maxClicks = dailyCounts[d]; bestDay = d; } }
+                        
+                        let bdParts = bestDay.split('-');
+                        let bdFormatted = bdParts.length === 3 ? (bdParts[0].length === 4 ? `${bdParts[2]}.${bdParts[1]}` : `${bdParts[0]}.${bdParts[1]}`) : bestDay;
+                        
+                        document.getElementById('stat-best-day').innerText = bdFormatted;
+                        document.getElementById('stat-best-day-count').innerText = maxClicks + " кликов";
+
+                        // Бублик
+                        const top5Users = sortedUsers.slice(0, 5);
+                        donutChart.updateSeries(top5Users.map(u => u[1]));
+                        donutChart.updateOptions({ labels: top5Users.map(u => u[0]) });
+
+                        // Включаем "Зеленый свет" успеха
+                        document.getElementById('status-text').innerText = "ОНЛАЙН";
+                        document.getElementById('status-text').style.color = "#4CAF50"; 
+                        document.getElementById('badge-dot').style.background = "#4CAF50";
+                        document.getElementById('badge-dot').style.boxShadow = "0 0 10px rgba(76, 175, 80, 0.8)";
+                        document.getElementById('badge-bg').style.borderColor = "rgba(76, 175, 80, 0.3)";
+                        document.getElementById('main-blur').style.background = "#4CAF50";
+                        document.getElementById('error-box').innerHTML = '<span class="text-orange">Live</span>&nbsp;данные загружены';
+
+                    } catch (error) {
+                        showError(error.message);
+                    }
+                },
+                error: function(err) {
+                    showError("Ошибка сети. Проверьте ссылку.");
+                }
+            });
+        }
+
+        function showError(msg) {
+            document.getElementById('status-text').innerText = "ОШИБКА";
+            document.getElementById('status-text').style.color = "#F44336"; 
+            document.getElementById('badge-dot').style.background = "#F44336";
+            document.getElementById('badge-dot').style.boxShadow = "0 0 10px rgba(244, 67, 54, 0.8)";
+            document.getElementById('badge-bg').style.borderColor = "rgba(244, 67, 54, 0.3)";
+            document.getElementById('stat-total').innerText = "!";
+            document.getElementById('error-box').innerHTML = '<span style="color:#F44336">' + msg + '</span>';
+        }
+
+        loadData();
+        setInterval(loadData, 30000); // Автообновление каждые 30 секунд
+    </script>
+</body>
+</html>
